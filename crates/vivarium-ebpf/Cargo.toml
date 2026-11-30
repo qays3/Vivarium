@@ -1,0 +1,15 @@
+[package]
+name = "vivarium-ebpf"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+aya-ebpf = "0.1"
+
+[[bin]]
+name = "vivarium-ebpf"
+path = "src/main.rs"
+
+[profile.release]
+debug = 2

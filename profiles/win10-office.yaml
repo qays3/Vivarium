@@ -1,0 +1,30 @@
+name: win10-office
+description: Windows 10 lab with Office installed, for macro and document samples
+os: windows
+backend: auto
+resources:
+  cpus: 4
+  memory_mb: 8192
+  disk_gb: 80
+network:
+  mode: isolated
+  services: [dns, http, https, smtp, catchall]
+  tls_intercept: true
+monitors:
+  network: true
+  process: true
+  file: true
+  registry: true
+  persistence_diff: true
+simulator:
+  profile: office-worker
+  duration_s: 180
+tools:
+  - oletools
+  - capa
+  - floss
+  - tshark
+timeouts:
+  run_s: 420
+  boot_s: 120
+snapshot: clean-baseline

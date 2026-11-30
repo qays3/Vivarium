@@ -1,6 +1,10 @@
 # Vivarium
 
-> A CLI-first, cross-platform malware analysis sandbox. One static binary to build, run, monitor, and tear down isolated analysis labs for Windows, Linux samples.
+> A cross-platform malware analysis sandbox. One static binary that builds, runs, monitors and tears down isolated analysis labs for Windows and Linux samples, driven by flags in a terminal or by its own local web interface.
+
+<p align="center">
+  <img src="assets/gif/logo.gif" alt="Vivarium" width="200">
+</p>
 
 **Status:** Design / pre-alpha. Everything here is written from scratch. "Vivarium" is a working name and can be changed.
 
@@ -8,8 +12,8 @@
 
 | Artifact | Target | Purpose |
 |---|---|---|
-| `vivarium.exe` | Windows x86_64 host | Run labs on a Windows machine (Hyper-V / QEMU-WHPX backends) |
-| `vivarium` (ELF) | Linux x86_64 / aarch64 host | Run labs on a Linux machine (KVM, gVisor, Kata backends) |
+| `vivarium.exe` | Windows x86_64 host | Run labs on a Windows machine (Hyper-V / QEMU-WHPX backends). Web interface embedded |
+| `vivarium` (ELF) | Linux x86_64 / aarch64 host | Run labs on a Linux machine (KVM, gVisor, Kata backends). Web interface embedded |
 | `vivarium-agent.exe` | Windows guest | In-guest monitor and executor |
 | `vivarium-agent` (ELF) | Linux guest | In-guest monitor and executor |
 
@@ -25,7 +29,7 @@
 4. [Architecture](#4-architecture)
 5. [Components in Detail](#5-components-in-detail)
 6. [Normalized Event Schema](#6-normalized-event-schema)
-7. [CLI Reference](#7-cli-reference)
+7. [Interfaces: CLI and Web](#7-interfaces-cli-and-web)
 8. [Profiles](#8-profiles)
 9. [Configuration](#9-configuration)
 10. [Threat Intelligence](#10-threat-intelligence)
@@ -49,7 +53,8 @@
 
 ### Goals
 
-- **One CLI, one command to a working lab.** `vivarium up win10` and `vivarium analyze sample.exe --auto` should work without hand-building a lab.
+- **One CLI, one command to a working lab.** `vivarium --sample=sample.exe` and `vivarium --up=win10` should work without hand-building a lab.
+- **Two front ends, one engine.** The same binary is a command line tool when given flags and a local web interface when double clicked. Both drive the same orchestrator, so neither can do something the other cannot.
 - **Auto-detection.** Identify the sample type (PE, ELF, APK, script, Office, archive) and pick the right environment.
 - **Fake internet built in.** A from-scratch network simulator (DNS, HTTP/S, SMTP, FTP, IRC, catch-all TCP/UDP) with full packet capture. Works the same for every guest OS.
 - **Monitoring on three axes:** network, process, and interaction (files, registry, mutexes, persistence), plus a simulated user so dormant samples wake up.
@@ -126,6 +131,7 @@
 ```mermaid
 flowchart TD
     CLI["vivarium CLI<br/>clap, JSON / table / NDJSON output"]
+    WEB["Local web interface<br/>embedded assets, JSON API, event stream"]
     ORC["Orchestrator<br/>job queue, state machine, snapshots"]
     TRIAGE["Triage<br/>file type, hashes, YARA, static"]
     PROF["Profile engine<br/>YAML profiles, image build"]
@@ -140,6 +146,8 @@ flowchart TD
     REP["Reporting<br/>json, md, html, STIX, MISP"]
 
     CLI --> ORC
+    WEB --> ORC
+    ORC --> WEB
     ORC --> TRIAGE
     ORC --> PROF
     ORC --> INTEL
@@ -189,7 +197,7 @@ flowchart LR
     C --> R["Report and indicator enrichment"]
 ```
 
-### Data flow for `analyze`
+### Data flow for a full run
 
 1. **Triage** the sample (type, hashes, entropy, YARA, imports, strings).
 2. **Select a profile** and backend from the detected type.
@@ -268,9 +276,12 @@ stateDiagram-v2
 
 ### 5.1 CLI (`vivarium-cli`)
 
-- Built with `clap`. Subcommands listed in [CLI Reference](#7-cli-reference).
-- Global flags: `--json`, `--quiet`, `--config`, `--workdir`.
-- Long-running commands stream NDJSON events to stdout when `--json` is set.
+- Built with `clap`. Flag-only interface, listed in [Interfaces](#7-interfaces-cli-and-web).
+- Exactly one action flag per invocation, enforced by a conflicting clap group, with `--sample` as the default action.
+- Global modifiers: `--json`, `--quiet`, `--config`, `--workdir`.
+- Long-running flags stream NDJSON events to stdout when `--json` is set.
+- `--man` pages are markdown compiled into the binary, and `clap_mangen` generates `vivarium.1` at build time.
+- Decides at startup whether this is a command line run or a web session, by flags first and terminal state second.
 
 ### 5.2 Orchestrator (`vivarium-core`)
 
@@ -502,6 +513,15 @@ Profiles can install CLI RE tools into the guest image. Vivarium does not reimpl
 | Network | `tshark`, `tcpdump`, `mitmproxy` (CLI) | `tshark`, `netcat` builds |
 | Android | `apktool`, `jadx` CLI, `frida-tools`, `adb` | same |
 
+### 5.10 Web server (`vivarium-web`)
+
+- `axum` on the same `tokio` runtime as everything else, bound to loopback by default.
+- Interface assets are embedded in the binary with `rust-embed`, so a release is still one file.
+- Exposes the local JSON API and one Server-Sent Events stream per run. Details in [Interfaces](#7-interfaces-cli-and-web).
+- Holds no analysis logic of its own. Every endpoint is a thin wrapper over an orchestrator call, the same call a flag makes.
+- Assets are authored as separate `.html`, `.css` and `.js` files with no inline styles or scripts, and every panel shows a skeleton placeholder until its data arrives.
+- Every colour in the interface comes from the custom properties in `assets/css/root.css`. No other stylesheet declares a literal colour, so a theme change is one file. That file also carries the light theme, the typography scale, spacing, radii and motion tokens.
+
 ---
 
 ## 6. Normalized Event Schema
@@ -636,80 +656,320 @@ erDiagram
 
 ---
 
-## 7. CLI Reference
+## 7. Interfaces: CLI and Web
+
+One compiled binary, two front ends. A single static executable per platform, `vivarium.exe` on Windows and a static `vivarium` ELF on Linux, with the web assets embedded inside it. Nothing to install, no runtime, no second package.
 
 ```text
-vivarium <command> [options]
-
-LAB LIFECYCLE
-  up <profile>            Create and start a lab from a profile
-  down [lab]              Stop and destroy a lab
-  ls                      List labs and their state
-  snapshot <lab> <name>   Create a named snapshot
-  revert <lab> <name>     Revert to a snapshot
-  shell <lab>             Open a shell in the guest through the agent channel
-
-ANALYSIS
-  analyze <file>          Triage, run, monitor, report (use --auto to pick profile)
-  triage <file>           Static analysis only, no execution
-  run <lab> <file>        Execute a sample in an existing lab
-  watch <lab>             Stream live events (NDJSON with --json)
-
-NETWORK
-  net start               Start the gateway with the configured mode
-  net rules               Show or edit DNS/HTTP response rules
-  net pcap <lab>          Export PCAPNG for a lab
-
-REPORTING
-  report <lab|job>        Render a report (json, md, html)
-  iocs <job>              Export IOCs (txt, csv, STIX 2.1 JSON, MISP JSON)
-  timeline <job>          Merged cross-source timeline
-
-PROFILES AND TOOLS
-  profile ls|show|new     Manage profiles
-  image build <profile>   Build the base guest image for a profile
-  tools install <lab>     Install tools from the profile into a running lab
-
-INTEL
-  intel lookup <ioc>      Query configured free threat-intel sources
-  intel sync              Refresh local feeds (e.g. abuse.ch exports)
-
-SYSTEM
-  doctor                  Check host prerequisites (virtualization, runtimes, perms)
-  config show|edit        Show or edit configuration
-  version
+vivarium --sample=<path> [modifiers]
+vivarium <action flag> [modifiers]
+vivarium --web [modifiers]
 ```
 
-Examples:
+Exactly one action flag per invocation. `--sample` is the default action, so the common case needs nothing else.
 
-Check that the host is ready:
+### Launch modes
+
+The same binary is both interfaces. What it does depends on how it was started, not on which file was installed.
+
+| How it is started | What happens |
+|---|---|
+| Double click the `.exe` or the `.elf`, or launch it from a file manager or a desktop entry | Starts the local web interface, opens the default browser at it, keeps running until the window says stop or the process is killed |
+| `vivarium --sample=./x.exe` | Command line run, prints to the terminal, exits with a status code |
+| `vivarium` in a terminal with no flags | Prints short help, with one line saying `--web` starts the interface |
+| `vivarium --web` | Starts the web interface from a terminal, on purpose |
+| `vivarium --web --no-browser --port=8777` | Starts the server only, for a remote desktop session or a second machine on the same host |
+
+Detection rule, so a double click and a shell invocation never get confused:
+
+```mermaid
+flowchart TD
+    ST["Process starts"] --> A{"Any flags given"}
+    A -->|"yes"| F{"--web present"}
+    F -->|"yes"| W["Web mode"]
+    F -->|"no"| CLI["Command line mode, run the action flag"]
+    A -->|"no flags"| T{"Attached to a real terminal"}
+    T -->|"no console on Windows,<br/>no controlling terminal on Linux"| W
+    T -->|"yes, started from a shell"| H["Print short help and the --web hint, exit 0"]
+    W --> B{"--no-browser given"}
+    B -->|"no"| OPEN["Bind 127.0.0.1, mint a session token,<br/>open the browser at the tokenized URL"]
+    B -->|"yes"| PRINT["Bind, print the tokenized URL, wait"]
+    OPEN --> SRV["Serve the interface and the local API"]
+    PRINT --> SRV
+    SRV --> SAME["Both front ends call the same orchestrator<br/>no logic lives in either one"]
+    CLI --> SAME
+```
+
+On Windows the check is whether the process owns its console, which a double click does not. On Linux it is whether standard input is a terminal. Either check can be overridden with `--web` or with any action flag, so scripts and scheduled jobs are never surprised.
+
+
+### Flag reference
+
+### Analysis
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--sample` | `-s` | path | The file to analyze. Detects the type, picks the profile, builds the guest, runs, monitors, reports, cleans up |
+| `--profile` | `-p` | name | Force a profile instead of auto-selection |
+| `--triage` | | | Static analysis only, never executes the sample |
+| `--shell` | | | Open a shell in the guest instead of only watching. With `--lab`, enter an existing lab |
+| `--timeout` | `-t` | seconds | Run window, default 300, capped by `max_run_seconds` |
+| `--sample-args` | | string | Arguments handed to the sample inside the guest |
+| `--entry` | | name | Export or entry point to call, for a DLL or a managed assembly |
+| `--yara` | | path | Extra rule directory used in triage and on memory |
+| `--keep` | | | Do not revert the guest when the run ends |
+| `--lab` | `-l` | id | Target an existing lab instead of creating one |
+
+### Output
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--report` | `-r` | `md`, `json`, `html` | Report formats, comma separated |
+| `--out` | `-o` | path | Directory for reports and artifacts |
+| `--watch` | `-w` | | Stream events live during the run |
+| `--iocs` | | `txt`, `csv`, `stix`, `misp` | Export indicators for the current run or for `--job` |
+| `--timeline` | | | Print the merged cross-source timeline |
+| `--pcap` | | path | Export the capture of the run or of `--lab` as PCAPNG |
+| `--json` | | | Machine readable output on stdout, NDJSON for streams |
+| `--quiet` | `-q` | | Errors only |
+| `--defang` / `--no-defang` | | | Defang indicators in output, on by default |
+
+### Network
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--net` | `-n` | `isolated`, `controlled`, `passthrough` | Network mode, default `isolated` |
+| `--allow` | | list | Destinations permitted in `controlled` mode, domains or addresses |
+| `--net-rules` | | path | DNS and HTTP response rule file for the gateway |
+| `--tls-intercept` / `--no-tls-intercept` | | | Mint certificates on the fly for HTTPS, profile default otherwise |
+| `--i-understand-the-risk` | | | Required with `--net=passthrough`, which is never the default |
+
+### Threat intelligence
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--intel` / `--no-intel` | | | Enrich indicators for this run, or skip it |
+| `--offline` | | | No outbound calls at all, mirrored feeds and cache only |
+| `--upload` | | | Permit sending the sample itself to a service. Off by default |
+| `--lookup` | | indicator | One off query for a hash, domain, address or URL |
+| `--intel-sync` | | | Refresh the local mirrors of the free feeds |
+
+### Labs, images and profiles
+
+| Flag | Value | Meaning |
+|---|---|---|
+| `--up` | profile | Create a lab and leave it running |
+| `--down` | lab id or `all` | Stop and destroy a lab |
+| `--list-labs` | | Labs and their state |
+| `--snapshot` | name | Save a snapshot of `--lab` |
+| `--revert` | name | Restore a snapshot of `--lab` |
+| `--build-image` | profile | Build the base guest image and save its clean snapshot |
+| `--install-tools` | | Install the profile's tools into `--lab` |
+| `--list-profiles` | | Available profiles |
+| `--show-profile` | name | Print one profile as it is parsed |
+| `--new-profile` | name | Write a starter profile to the profiles directory |
+
+### Web interface
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--web` | | | Start the web interface, whatever the terminal state is |
+| `--port` | | number | Port to listen on, default an open port above 8700 |
+| `--bind` | | address | Listen address, default `127.0.0.1` |
+| `--no-browser` | | | Do not open a browser, print the URL instead |
+| `--token` | | string | Use a fixed session token instead of a freshly minted one |
+| `--read-only` | | | Serve past runs and reports, refuse to start new ones |
+| `--expose` | | | Required to bind anything other than a loopback address |
+
+### Help and manual
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--help` | `-h` | | Short usage, common flags only, fits one screen |
+| `--help-all` | | | Every flag with its default, grouped as above |
+| `--man` | | | Full manual, paged |
+| `--man` | | topic | One topic page, for example `--man=network` |
+| `--man=list` | | | The topic catalog |
+| `--examples` | | | Copy and paste recipes for the common jobs |
+| `--explain` | | code | What an exit code or error identifier means, for example `--explain=6` |
+| `--completions` | | `bash`, `zsh`, `fish`, `powershell` | Print a shell completion script |
+
+### System
+
+| Flag | Short | Value | Meaning |
+|---|---|---|---|
+| `--doctor` | | | Check virtualization, runtimes, permissions and isolation |
+| `--config` | `-c` | path | Configuration file to use |
+| `--workdir` | | path | State and artifact directory |
+| `--version` | `-V` | | Version, commit and toolchain |
+
+### Manual topics
+
+`--man=list` prints this catalog. Pages are markdown compiled into the binary, so they work with no network and no extra files on disk. The same sources generate a `vivarium.1` roff page at build time with `clap_mangen`, so packaged installs also answer `man vivarium`.
+
+| Topic | Covers |
+|---|---|
+| `quickstart` | First run, from `--doctor` to a finished report |
+| `samples` | File types that are detected, and how `--triage` differs from a full run |
+| `profiles` | Profile fields, auto-selection rules, writing your own |
+| `images` | Building a base image, snapshots, aging an image so it looks used |
+| `backends` | gVisor, Kata, Firecracker, KVM, Hyper-V, and when each is picked |
+| `network` | The three modes, the fake services, allow lists, packet capture |
+| `events` | Event schema, categories, fields, reading the NDJSON stream |
+| `reports` | Formats, output locations, indicator export to STIX and MISP |
+| `intel` | Sources, keys, caching, offline mirrors, what `--upload` really sends |
+| `evasion` | What the tool does about sandbox checks, and what it cannot fix |
+| `safety` | Trust zones, the rules that follow from them, operator guidance |
+| `exitcodes` | Every exit code with its usual cause |
+| `troubleshooting` | Guest will not boot, agent never connects, isolation self-test fails |
+
+### Examples
+
+The whole tool in one line. Detect the type, pick the guest, run, report:
 
 ```bash
-vivarium doctor
+vivarium --sample=./invoice.exe
 ```
 
-Fully automatic, which detects the file type, picks the environment, runs the sample and writes the report:
+Same run with the knobs set explicitly:
 
 ```bash
-vivarium analyze ./invoice.exe --auto --timeout 300 --report md,json
+vivarium --sample=./invoice.exe --profile=win10-re --timeout=300 --report=md,json --out=./cases/0142
 ```
 
-Interactive lab, where the operator keeps the lab between runs:
+Static only, with an extra rule directory:
 
 ```bash
-vivarium up win10-re
-vivarium run lab-7f3a ./sample.dll --args "-k test"
-vivarium watch lab-7f3a --json | jq 'select(.category=="network")'
-vivarium down lab-7f3a
+vivarium --sample=./suspicious.elf --triage --yara=./rules/
 ```
 
-Static only, with no execution:
+Run a library by export, and look around inside while it runs:
 
 ```bash
-vivarium triage ./suspicious.elf --yara ./rules/
+vivarium --sample=./sample.dll --entry=ServiceMain --sample-args="-k test" --shell
 ```
 
-**Exit codes:** `0` success, `1` generic error, `2` usage error, `3` host prerequisites missing, `4` lab failure, `5` sample timeout, `6` isolation check failed.
+Watch the live event stream and filter it:
+
+```bash
+vivarium --sample=./x.elf --watch --json | jq 'select(.category=="network")'
+```
+
+Sensitive sample, nothing leaves the machine:
+
+```bash
+vivarium --sample=./client-case.exe --offline --no-intel --net=isolated
+```
+
+Keep a lab between runs, then clean up:
+
+```bash
+vivarium --up=win10-re
+vivarium --sample=./a.exe --lab=lab-7f3a --keep
+vivarium --shell --lab=lab-7f3a
+vivarium --pcap=./a.pcapng --lab=lab-7f3a
+vivarium --down=lab-7f3a
+```
+
+One time setup:
+
+```bash
+vivarium --doctor
+vivarium --build-image=win10-re
+```
+
+Reading the manual:
+
+```bash
+vivarium --help
+vivarium --man=list
+vivarium --man=quickstart
+vivarium --explain=6
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Generic error |
+| `2` | Usage error, including two action flags in one invocation |
+| `3` | Host prerequisites missing, see `--doctor` |
+| `4` | Lab failure, such as create, boot or revert |
+| `5` | Sample timeout reached with the run incomplete |
+| `6` | Isolation check failed, the guest could reach the LAN or the internet |
+| `7` | Web interface could not bind the requested address or port |
+
+### Web interface in detail
+
+The web interface is a thin client. Every button maps to the same orchestrator call a flag maps to, so the two interfaces can never drift apart in behavior.
+
+```mermaid
+flowchart TB
+    subgraph BR["Browser on this machine"]
+        UI["Single page interface<br/>separate .html, .css and .js files<br/>skeleton placeholders until data arrives"]
+    end
+    subgraph BIN["The vivarium binary"]
+        SRV["Local HTTP server, axum on tokio<br/>assets embedded in the binary"]
+        API["Local API, JSON over HTTP<br/>plus one event stream per run"]
+        AUTH["Session token check and origin check"]
+        ORC["Orchestrator, the same one the flags drive"]
+    end
+    LAB["Guest, created exactly as a command line run would create it"]
+    UI -->|"HTTP requests"| AUTH
+    AUTH -->|"valid token"| API
+    AUTH -->|"missing or wrong token"| DENY["401, nothing else served"]
+    API --> ORC
+    ORC --> LAB
+    LAB -->|"normalized events"| ORC
+    ORC -->|"Server-Sent Events, one stream per run"| UI
+    ORC --> STORE["State database, event store, artifacts"]
+    STORE --> API
+```
+
+**What the interface offers**
+
+| Screen | What it does | Flag equivalent |
+|---|---|---|
+| Submit | Drag a file in, pick a profile or leave it automatic, set the timeout, network mode and report formats, then start | `--sample`, `--profile`, `--timeout`, `--net`, `--report` |
+| Run | Live process tree, event table with filters, network panel, screenshots of the guest desktop, a stop button | `--watch` |
+| Terminal | A shell into the running guest, over the agent channel, in the browser | `--shell --lab=` |
+| Labs | Running labs, their state, snapshot, revert, destroy | `--list-labs`, `--snapshot`, `--revert`, `--down` |
+| Runs | Past runs, their verdicts, filtering by tag, family or technique | `--report`, `--timeline` |
+| Report | The rendered report, indicator list, ATT&CK technique map, downloads for PCAPNG, artifacts and exports | `--report`, `--iocs`, `--pcap` |
+| Profiles | Browse, show and create profiles, build a base image, watch build progress | `--list-profiles`, `--show-profile`, `--new-profile`, `--build-image` |
+| Settings | Intel keys, default network mode, run limits, safety switches | the configuration file |
+| Health | What `--doctor` checks, continuously, with a red banner when isolation cannot be guaranteed | `--doctor` |
+
+**Local API shape**
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/samples` | Upload a sample, returns its content address. Stored as an opaque blob, never opened on the host |
+| `POST /api/runs` | Start a run from a sample and a set of options, returns a run identifier |
+| `GET /api/runs` | List runs with their state and verdict |
+| `GET /api/runs/{id}` | One run with its triage record, counts and verdict |
+| `GET /api/runs/{id}/events` | Server-Sent Events while the run is live, paged JSON once it is finished |
+| `POST /api/runs/{id}/stop` | End the run early, collect and revert |
+| `GET /api/runs/{id}/artifacts/{name}` | Download PCAPNG, memory dump, dropped files. Dropped files always leave inside a password protected archive |
+| `GET /api/labs`, `POST /api/labs`, `DELETE /api/labs/{id}` | Lab lifecycle |
+| `POST /api/labs/{id}/shell` | Open the guest shell stream for the terminal screen |
+| `GET /api/profiles`, `POST /api/profiles` | Read and write profiles |
+| `POST /api/images/{profile}/build` | Build a base image, progress over an event stream |
+| `GET /api/health` | The `--doctor` result as JSON, polled by the health banner |
+
+**Rules the web interface follows**
+
+- Loopback only by default. Binding anything else needs `--expose`, and the interface prints a warning banner for as long as it is bound that way.
+- A session token is minted per start, passed once in the opened URL, then held in a cookie that is `HttpOnly`, `SameSite=Strict` and never written to logs.
+- Every state changing request checks the token and the `Origin` header, so a page in another tab cannot drive the tool.
+- The interface is served from the binary itself. No content delivery network, no outbound asset fetch, no analytics, so it works on an air-gapped analysis machine.
+- No sample bytes are ever rendered as HTML. Strings and payload previews are escaped text, with a hex view for anything binary.
+- Uploaded samples go straight into the blob store. The host never executes them, and the browser never receives them back except inside a password protected archive.
+- `--read-only` makes the whole interface a viewer, which is the right mode when showing a case to someone else.
+- One theme file. `assets/css/root.css` holds every colour, font, size, spacing, radius and duration as a custom property, in a dark default and a light variant. Every other stylesheet uses `var(...)` only, and a literal colour anywhere else fails review.
+- Closing the browser does not stop a run. Stopping the process does, and it reverts the lab on the way out.
+
 
 ---
 
@@ -766,7 +1026,7 @@ monitors: { network: true, process: true, file: true, syscalls: true }
 tools: [radare2, strace, ltrace, tshark, capa]
 ```
 
-**Auto-selection rules (`--auto`):**
+**Auto-selection rules, used when `--profile` is not given:**
 
 | Detected | Profile |
 |---|---|
@@ -775,7 +1035,7 @@ tools: [radare2, strace, ltrace, tshark, capa]
 | ELF | `linux-elf` |
 | Shell / Python / Perl script | `linux-script` |
 | APK / DEX | `android` (Phase 4) |
-| Unknown | `triage` only, ask the user |
+| Unknown | `--triage` only, ask the operator for a profile |
 
 ---
 
@@ -801,10 +1061,18 @@ otx_key = ""
 abusech_auth_key = ""
 hybrid_analysis_key = ""
 
+[web]
+enabled = true
+bind = "127.0.0.1"
+port = 0
+open_browser = true
+read_only = false
+
 [safety]
 allow_passthrough = false
 max_run_seconds = 900
 auto_revert = true
+allow_expose_web = false
 ```
 
 ---
@@ -828,7 +1096,7 @@ Design notes:
 - Responses are cached locally (SQLite) to stay within rate limits.
 - Each source is an adapter implementing one `IntelSource` trait, so new sources are easy to add.
 - Intel output is attached to IOCs in the report with source name and timestamp.
-- `intel sync` can mirror free feeds (such as abuse.ch exports) for offline lookup.
+- `--intel-sync` can mirror free feeds (such as abuse.ch exports) for offline lookup.
 
 Lookup path, which stays inside the local cache whenever it can:
 
@@ -838,7 +1106,7 @@ flowchart TD
     N -->|"no"| LOCAL["Keep the indicator local, mark it unenriched"]
     N -->|"yes"| CACHE{"Fresh entry in the local cache"}
     CACHE -->|"yes, within cache_ttl_hours"| HIT["Use the cached verdict"]
-    CACHE -->|"no"| FEED{"Offline mirror from intel sync covers it"}
+    CACHE -->|"no"| FEED{"Offline mirror from --intel-sync covers it"}
     FEED -->|"yes"| MIRROR["Answer from the mirrored feed"]
     FEED -->|"no"| KEY{"Source key configured"}
     KEY -->|"no key"| SKIP["Skip that source, record why"]
@@ -972,6 +1240,7 @@ Rules that follow from the zones:
 | Zone 1 to Zone 3 | Schema-validated event messages, dropped file bytes as opaque blobs | Shared folders, clipboard, drag and drop, host paths, host credentials |
 | Zone 2 to Zone 3 | Captured packets, fake service logs | Routed traffic to the local area network (LAN) or the internet in `isolated` mode |
 | Zone 3 to Zone 4 | Normalized events, artifacts, reports | Anything executed from guest-supplied bytes |
+| Zone 4 to the browser | Rendered reports, escaped text, artifacts inside a password protected archive | Raw sample bytes as a page, unescaped guest strings, tokens in logs or URLs after the first load |
 | Zone 4 to Zone 1 | Sample bytes and run arguments, through the agent channel only | Operator files, keys, or previous reports |
 
 ### Design rules
@@ -982,8 +1251,10 @@ Rules that follow from the zones:
 - **Always revert.** Labs return to a clean snapshot after every run. Disposable by default.
 - **Host-side monitoring is authoritative.** PCAP and snapshot diffs are collected outside the guest. Agent data is useful but treated as potentially falsified.
 - **Least privilege on the host.** The CLI runs unprivileged where possible. Privileged operations (network bridges, hypervisor access) go through a narrow, audited helper.
-- **Isolation self-test.** `vivarium doctor` and every `up` verify the guest cannot reach the host LAN or internet in `isolated` mode (exit code `6` on failure).
+- **Isolation self-test.** `--doctor` and every lab creation verify the guest cannot reach the host LAN or internet in `isolated` mode (exit code `6` on failure).
 - **Defanged output.** Reports defang IOCs (`hxxp://`, `[.]`) by default.
+- **The web interface is local.** It binds loopback, mints a session token per start, checks that token and the request origin on every state change, and refuses any other bind address without `--expose`. `allow_expose_web = false` in the configuration file forbids it outright.
+- **Guest data is never markup.** Strings, paths and payload previews are escaped text in the interface, with a hex view for binary, so a sample cannot script the analyst's browser.
 - **Update discipline.** Keep the hypervisor, runtimes, and host OS patched. Hypervisor escapes exist.
 
 ### Operator guidance
@@ -992,7 +1263,7 @@ Rules that follow from the zones:
 - Do not run Vivarium on a machine holding sensitive data or credentials.
 - Do not analyze samples with the host's own AV exclusions covering your personal folders.
 - Keep samples in an archive with a password (such as `infected`) when moving them around.
-- If you're unsure, analyze in `triage` mode first.
+- If you're unsure, run `--triage` first.
 
 ---
 
@@ -1000,42 +1271,33 @@ Rules that follow from the zones:
 
 ```mermaid
 flowchart LR
-    ROOT["vivarium/"] --> META["Cargo.toml workspace<br/>README.md, LICENSE"]
-    ROOT --> DOCS["docs/"]
+    ROOT["vivarium/"] --> META["Cargo.toml workspace<br/>rust-toolchain.toml, rustfmt.toml, deny.toml<br/>README.md, .gitignore"]
     ROOT --> CRATES["crates/"]
+    ROOT --> WEBA["web/<br/>index.html, assets/css, assets/js, assets/img"]
     ROOT --> DATA["profiles/, rules/, images/"]
-    ROOT --> TESTS["tests/"]
-    ROOT --> CI[".github/workflows/"]
+    ROOT --> BRAND["assets/<br/>img, gif, svg"]
+    ROOT --> TESTS["tests/fixtures/<br/>benign test samples only"]
+    ROOT --> CI[".github/workflows/<br/>ci.yml, release.yml"]
 
-    DOCS --> D1["architecture.md"]
-    DOCS --> D2["event-schema.md"]
-    DOCS --> D3["profiles.md"]
-    DOCS --> D4["writing-backends.md"]
-    DOCS --> D5["threat-model.md"]
+    CRATES --> C1["vivarium-cli<br/>binary: vivarium, vivarium.exe<br/>args, launch mode, manual, exit codes"]
+    CRATES --> C2["vivarium-core<br/>orchestrator, job state machine, config, paths, doctor"]
+    CRATES --> C3["vivarium-triage<br/>file typing, hashes, entropy, YARA-X"]
+    CRATES --> C4["vivarium-backends<br/>driver trait plus gvisor, kata, firecracker, kvm, hyperv"]
+    CRATES --> C5["vivarium-net<br/>gateway, services, rules, capture"]
+    CRATES --> C6["vivarium-events<br/>schema types, validation, NDJSON store"]
+    CRATES --> C7["vivarium-intel<br/>indicators, sources, cache"]
+    CRATES --> C8["vivarium-report<br/>model plus md, json, STIX renderers"]
+    CRATES --> C9["vivarium-profile<br/>YAML model and auto-selection"]
+    CRATES --> C10["vivarium-web<br/>axum server, JSON API, token auth, embedded assets"]
+    CRATES --> C11["vivarium-agent<br/>binary: guest agent<br/>channel, monitor, persistence, sim"]
+    CRATES --> C12["vivarium-ebpf<br/>eBPF programs, aya, no_std, built separately"]
 
-    CRATES --> C1["vivarium-cli<br/>binary: vivarium, vivarium.exe"]
-    CRATES --> C2["vivarium-core<br/>orchestrator, state, job machine"]
-    CRATES --> C3["vivarium-triage<br/>file typing, static analysis, YARA-X"]
-    CRATES --> C4["vivarium-backends<br/>gvisor, kata, firecracker, kvm, hyperv, qemu-whpx"]
-    CRATES --> C5["vivarium-net<br/>gateway: DNS, HTTP/S, SMTP, FTP, IRC, catch-all, PCAP"]
-    CRATES --> C6["vivarium-events<br/>schema types, validation, NDJSON input and output"]
-    CRATES --> C7["vivarium-intel<br/>threat-intel adapters and cache"]
-    CRATES --> C8["vivarium-report<br/>json, md, html, STIX, MISP exporters"]
-    CRATES --> C9["vivarium-profile<br/>YAML profiles and image build"]
-    CRATES --> C10["vivarium-agent<br/>binary: guest agent, Windows and Linux"]
-    CRATES --> C11["vivarium-ebpf<br/>eBPF programs, aya, no_std"]
-
-    C10 --> A1["src/win/<br/>ETW, registry, persistence diff"]
-    C10 --> A2["src/linux/<br/>aya loaders, persistence diff"]
-    C10 --> A3["src/sim/<br/>user simulator"]
-
-    DATA --> P1["profiles/<br/>shipped profiles"]
+    DATA --> P1["profiles/<br/>win10-re, win10-office, linux-elf, linux-script, android"]
     DATA --> P2["rules/<br/>shipped YARA rules"]
-    DATA --> P3["images/<br/>image build recipes, no binaries committed"]
-
-    TESTS --> T1["integration/"]
-    TESTS --> T2["fixtures/<br/>benign test samples only"]
+    DATA --> P3["images/<br/>build scripts, no binaries committed"]
 ```
+
+The workspace builds two binaries: `vivarium`, the host tool with the web interface embedded, and `vivarium-agent`, the guest side. `vivarium-ebpf` is excluded from the workspace because it targets the BPF virtual machine and is built with `bpf-linker`.
 
 ---
 
@@ -1055,7 +1317,12 @@ Pick these first; swap if a better option appears.
 | YARA | `yara-x` |
 | Hashing | `sha2`, `sha1`, `md-5` |
 | DNS server | `hickory-server`, `hickory-proto` |
-| HTTP server | `hyper`, `hyper-util` |
+| HTTP server (gateway) | `hyper`, `hyper-util` |
+| Web interface server | `axum`, `tower-http` |
+| Embedded web assets | `rust-embed` |
+| Browser launch | `opener` |
+| Terminal detection | `is-terminal` |
+| Guest shell in the browser | `tokio-tungstenite` for the shell stream |
 | TLS and certificates | `rustls`, `tokio-rustls`, `rcgen` |
 | Mail | `mail-parser`, custom SMTP state machine |
 | Packet parsing | `etherparse`, `pnet`, `smoltcp` (for parsing/crafting) |
@@ -1081,6 +1348,7 @@ Pick these first; swap if a better option appears.
   - `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` (static ELF)
   - `x86_64-pc-windows-msvc` (Windows exe, static CRT via `+crt-static`)
   - eBPF object built with `bpf-linker` (nightly component is currently required for `aya` programs)
+- Web assets are plain HTML, CSS and JavaScript in the repository, with no framework build step required. A `build.rs` step minifies them and `rust-embed` compiles them into the binary, so the released executable is still one file.
 
 ### Build
 
@@ -1113,10 +1381,11 @@ Cross-compile helpers: `cross`, `cargo-zigbuild`, `cargo-xwin`.
 4. Sign Windows binaries (Authenticode) and sign release artifacts (`cosign` or `minisign`).
 5. Publish checksums (`SHA256SUMS`) and an SBOM (`cargo-cyclonedx`).
 6. Attach artifacts: `vivarium-<version>-x86_64-linux.tar.gz`, `...-aarch64-linux.tar.gz`, `...-x86_64-windows.zip`.
+7. Each archive holds one host executable with the interface inside it, plus the matching guest agent. Windows releases also carry an icon and version resource, so a double clicked `vivarium.exe` looks like an application rather than a loose binary.
 
 ### Reproducibility
 
-Use `--locked`, vendored dependencies for releases, and record the toolchain version in `vivarium version`.
+Use `--locked`, vendored dependencies for releases, and record the toolchain version in `vivarium --version`.
 
 ---
 
@@ -1127,6 +1396,7 @@ Use `--locked`, vendored dependencies for releases, and record the toolchain ver
 - **EICAR** test file for AV/triage paths.
 - Purpose-built **benign behavior samples** you write yourself: programs that create files, set Run keys, make DNS and HTTP requests, spawn child processes, and inject into a harmless dummy process. These exercise every monitor and fake service.
 - **Golden-file tests** (`insta`) for report output and event streams.
+- **Interface tests:** the launch mode decision (flags, no flags with a terminal, no flags without one), token and origin rejection, and one end to end browser run against a benign sample.
 - **Fuzzing** (`cargo-fuzz`) for every parser: agent messages, PE/ELF parsing, DNS/HTTP/SMTP handlers, YAML profiles.
 - **Isolation tests:** a benign probe tries to reach the LAN and internet and must fail in `isolated` mode.
 - **Backend conformance suite:** one test set every backend must pass (create, snapshot, revert, run, collect, destroy).
@@ -1156,12 +1426,12 @@ flowchart TD
 
 | Phase | Deliverable | Notes |
 |---|---|---|
-| **0. Foundations** | Workspace, CLI skeleton, event schema, config, `doctor` | Lock the schema early |
-| **1. Linux MVP** | Triage, gVisor backend, gateway (DNS/HTTP/catch-all), PCAPNG, eBPF process/file/network monitors, JSON report | `vivarium analyze sample.elf` works end to end |
+| **0. Foundations** | Workspace, CLI skeleton, launch mode decision, event schema, config, `--doctor`, `--man` pages | Lock the schema early |
+| **1. Linux MVP** | Triage, gVisor backend, gateway (DNS/HTTP/catch-all), PCAPNG, eBPF process/file/network monitors, JSON report, first web screens (submit, run, report) | `vivarium --sample=sample.elf` works end to end |
 | **2. Windows guest** | KVM backend, Windows image build, Rust agent with ETW, persistence diff, user simulator | Linux host, Windows guest |
 | **3. Windows host** | Hyper-V backend, `vivarium.exe` release, Windows gateway capture | Second release artifact |
 | **4. Android** | Emulator/Android-x86 backend, Frida integration, APK triage, proxy-based traffic capture | |
-| **5. Depth** | TLS interception polish, memory dumps, YARA on memory, STIX/MISP export, evasion hardening, user-mode API hooks | |
+| **5. Depth** | TLS interception polish, memory dumps, YARA on memory, STIX/MISP export, evasion hardening, user-mode API hooks, browser guest terminal and desktop screenshots | |
 | **6. Research** | VM introspection, kernel-level monitoring, distributed workers | Long term |
 
 **MVP definition of done:** a user on Linux runs one command on an ELF sample and receives a report with the process tree, file activity, network activity, a PCAP, YARA hits, and intel enrichment, with the lab fully reverted afterward.
@@ -1411,7 +1681,7 @@ Phase dependencies, which show what can be built in parallel:
 ```mermaid
 flowchart LR
     P0["Phase 0<br/>Foundations: workspace, CLI skeleton,<br/>event schema, config, doctor"]
-    P1["Phase 1<br/>Linux MVP: triage, gVisor backend,<br/>gateway, PCAPNG, eBPF monitors, JSON report"]
+    P1["Phase 1<br/>Linux MVP: triage, gVisor backend,<br/>gateway, PCAPNG, eBPF monitors, JSON report,<br/>first web screens"]
     P2["Phase 2<br/>Windows guest: KVM backend, image build,<br/>ETW agent, persistence diff, simulator"]
     P3["Phase 3<br/>Windows host: Hyper-V backend,<br/>vivarium.exe release, Windows capture"]
     P4["Phase 4<br/>Android: emulator backend, Frida,<br/>APK triage, proxy capture"]
@@ -1438,7 +1708,7 @@ Vivarium is not the first analysis sandbox. The table says where it differs, so 
 
 | | Vivarium | CAPEv2 | Cuckoo3 | DRAKVUF Sandbox | FLARE-VM and REMnux |
 |---|---|---|---|---|---|
-| Shape | Single binary with subcommands | Server with web interface and workers | Server with web interface and workers | Server with web interface | A set of tools on a workstation |
+| Shape | Single binary, flags or a local web interface | Server with web interface and workers | Server with web interface and workers | Server with web interface | A set of tools on a workstation |
 | Language | Rust | Python | Python | C and Python | Mixed |
 | Install | One binary plus a profile and an image | Long, many services | Long, Ubuntu with a fixed Python version | Hard, Xen host required | Installer scripts on a prepared machine |
 | Guest agent | Small Rust agent, host capture is authoritative | Python agent in the guest | Python agent in the guest | None, virtual machine introspection instead | None, the analyst drives the tools |
@@ -1446,8 +1716,9 @@ Vivarium is not the first analysis sandbox. The table says where it differs, so 
 | Linux telemetry | Extended Berkeley Packet Filter (eBPF), or the gVisor trace stream | Limited | Limited | Not the focus | Manual tracing tools |
 | Fake internet | Built in, part of the same binary | External, usually INetSim or FakeNet-NG | External | External | Manual, usually FakeNet-NG |
 | Isolation choices | gVisor, Kata, Firecracker, KVM, Hyper-V | Full virtual machines | Full virtual machines | Xen only | The workstation itself |
-| Interactive lab | Yes, `up`, `run`, `shell`, `down` | Not the focus | Not the focus | Not the focus | Yes, that is the whole point |
+| Interactive lab | Yes, `--up`, `--shell`, `--down` | Not the focus | Not the focus | Not the focus | Yes, that is the whole point |
 | Output | NDJSON events, md, html, json, STIX, MISP | Rich web report, json | Web report, json | Web report | None, the analyst writes it |
+| Interface | Flags, or a local web interface from the same binary when double clicked | Web interface on a server | Web interface on a server | Web interface on a server | None, the tools themselves |
 | Hosted option | No, local only | Self-hosted | Self-hosted | Self-hosted | Not applicable |
 
 What Vivarium takes from each:
@@ -1465,7 +1736,10 @@ Numbers to design against. They are targets for the first stable release, not me
 
 | Operation | Target | Why it matters |
 |---|---|---|
-| `vivarium doctor` | Under 2 seconds | Operators run it constantly |
+| Web interface first paint | Under 300 milliseconds, assets come from the binary | A double click should feel like opening an app |
+| Web event stream lag | Under 200 milliseconds behind the event | The run screen should feel live |
+| Binary size with assets embedded | Under 25 megabytes per platform | Still one file people are willing to download |
+| `vivarium --doctor` | Under 2 seconds | Operators run it constantly |
 | Triage of a 5 megabyte PE file | Under 1 second without YARA, under 3 seconds with a few hundred rules | Triage runs before every analysis |
 | gVisor lab create and start | Under 2 seconds | Linux runs should feel interactive |
 | Firecracker lab boot | Under 3 seconds | The reason the backend exists |
@@ -1492,8 +1766,13 @@ Design consequences:
 
 | Term | Expansion | Meaning here |
 |---|---|---|
-| API | Application Programming Interface | The surface a program exposes to other programs |
+| API | Application Programming Interface | The surface a program exposes to other programs, here the local JSON one the web interface calls |
 | APK | Android Package | Android application container, handled in Phase 4 |
+| CSRF | Cross-Site Request Forgery | The attack the origin and token checks on the local API prevent |
+| HTTP | Hypertext Transfer Protocol | How the browser talks to the embedded server |
+| SPA | Single Page Application | The shape of the web interface, one page that updates in place |
+| SSE | Server-Sent Events | One way stream the server uses to push live events to the page |
+| TTY | Teletypewriter, now a terminal device | Whether one is attached decides command line mode or web mode |
 | ATT&CK | Adversarial Tactics, Techniques, and Common Knowledge | MITRE's catalogue of attacker behavior, used for the `attack` field |
 | CA | Certificate Authority | The on-the-fly issuer the gateway uses for TLS interception |
 | DFIR | Digital Forensics and Incident Response | The work this tool supports |
@@ -1553,6 +1832,12 @@ Every monitor, backend, report and export depends on it. Changing it later means
 **Can reports be fed into a SIEM?**
 Yes. Events are NDJSON with stable field names, and the reporter exports STIX 2.1 and MISP JSON for indicators. Sigma is the intended rule format for anyone writing detections from a run.
 
+**Why a web interface at all, if the command line already works?**
+Because a double click is how most people open a tool, and because a process tree, an event table and a packet list are easier to read in a page than in a terminal. The interface adds no capability. It is a second way to reach the same orchestrator, so anything it can do has a flag, and anything a flag can do has a screen.
+
+**Can the web interface be put on a server for a team?**
+It is not built for that. It binds loopback, has one session token and no user accounts, roles or audit trail of who clicked what. `--expose` exists for the case where the browser is on the same machine through a remote desktop or a tunnel, and it prints a warning banner the whole time. A shared team deployment needs real accounts, which is out of scope for v1.
+
 **Is passthrough networking ever acceptable?**
 Rarely, and never by default. It requires an explicit flag, it prints a warning, and the configuration file can forbid it outright with `allow_passthrough = false`. Use `controlled` mode with an allow list first.
 
@@ -1567,6 +1852,20 @@ Rarely, and never by default. It requires an explicit flag, it prints a warning,
 - No real malware in the repository, issues, or CI. Benign fixtures only.
 - Run `cargo fmt`, `cargo clippy -- -D warnings`, and `cargo test` before opening a PR.
 - Security issues: report privately (add a `SECURITY.md` with contact details).
+
+### Brand
+
+| File | Use |
+|---|---|
+| `assets/svg/logo.svg` | The mark, vector, the only source of truth. Everything else is rendered from it |
+| `assets/svg/icon.svg` | The mark with no glow, for the browser tab and small sizes |
+| `assets/img/logo-*.png`, `assets/img/icon-*.png`, `assets/img/favicon.ico` | Raster sizes for packaging, the Windows icon resource and favicons |
+| `assets/img/banner.png`, `assets/img/banner-wide.png` | Header images, mark and name only |
+| `assets/gif/logo.gif` | The mark alone, animated, transparent background |
+| `assets/img/social-preview.png` | 1280 by 640, for the repository social preview setting |
+| `web/assets/css/root.css` | Every colour, font, size, spacing, radius and duration in the project, dark and light |
+
+The mark is one crystal, drawn as facets of a single shape. Do not recolour it outside the violet range in `root.css`, do not add a drop shadow, and do not place it on a background that is neither `--bg0` nor `--cream`.
 
 ### License
 

@@ -1,0 +1,12 @@
+[package]
+name = "vivarium-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+vivarium-profile = { workspace = true }

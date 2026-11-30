@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vivarium</title>
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/root.css">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<header class="app-bar">
+  <img class="app-mark" src="assets/img/icon.svg" alt="" width="28" height="28">
+  <span class="app-name">VIVARIUM</span>
+  <span id="health" class="pill pill-skeleton" data-skeleton="true"></span>
+  <button id="theme" class="ghost" type="button">theme</button>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button class="tab is-active" data-view="submit" type="button">Submit</button>
+  <button class="tab" data-view="run" type="button">Run</button>
+  <button class="tab" data-view="labs" type="button">Labs</button>
+  <button class="tab" data-view="runs" type="button">Runs</button>
+  <button class="tab" data-view="profiles" type="button">Profiles</button>
+</nav>
+
+<main>
+  <section class="view is-active" id="view-submit">
+    <form id="submit-form" class="panel">
+      <label class="field">
+        <span>Sample</span>
+        <input type="file" id="sample" name="sample">
+      </label>
+      <label class="field">
+        <span>Profile</span>
+        <select id="profile" name="profile">
+          <option value="">automatic</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Timeout, seconds</span>
+        <input type="number" id="timeout" name="timeout" value="300" min="10" max="900">
+      </label>
+      <label class="field">
+        <span>Network</span>
+        <select id="net" name="net">
+          <option value="isolated">isolated</option>
+          <option value="controlled">controlled</option>
+        </select>
+      </label>
+      <label class="field field-inline">
+        <input type="checkbox" id="triage" name="triage">
+        <span>Static analysis only</span>
+      </label>
+      <button class="primary" type="submit">Start run</button>
+    </form>
+  </section>
+
+  <section class="view" id="view-run">
+    <div class="panel" id="run-events" data-skeleton="true"></div>
+  </section>
+
+  <section class="view" id="view-labs">
+    <div class="panel" id="labs" data-skeleton="true"></div>
+  </section>
+
+  <section class="view" id="view-runs">
+    <div class="panel" id="runs" data-skeleton="true"></div>
+  </section>
+
+  <section class="view" id="view-profiles">
+    <div class="panel" id="profiles-list" data-skeleton="true"></div>
+  </section>
+</main>
+
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

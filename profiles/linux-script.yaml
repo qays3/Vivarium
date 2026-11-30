@@ -1,0 +1,9 @@
+name: linux-script
+description: Linux container lab for shell, Python and Perl samples
+os: linux
+backend: gvisor
+resources: { cpus: 2, memory_mb: 1024 }
+network: { mode: isolated, services: [dns, http, https, catchall], tls_intercept: true }
+monitors: { network: true, process: true, file: true, syscalls: true }
+tools: [strace, tshark]
+timeouts: { run_s: 120, boot_s: 20 }

@@ -1,0 +1,9 @@
+name: linux-elf
+description: Fast Linux container lab for ELF samples
+os: linux
+backend: gvisor
+resources: { cpus: 2, memory_mb: 2048 }
+network: { mode: isolated, services: [dns, http, https, catchall], tls_intercept: true }
+monitors: { network: true, process: true, file: true, syscalls: true }
+tools: [radare2, strace, ltrace, tshark, capa]
+timeouts: { run_s: 180, boot_s: 20 }

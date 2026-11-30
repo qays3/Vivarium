@@ -1,0 +1,79 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vivarium-cli",
+    "crates/vivarium-core",
+    "crates/vivarium-triage",
+    "crates/vivarium-backends",
+    "crates/vivarium-net",
+    "crates/vivarium-events",
+    "crates/vivarium-intel",
+    "crates/vivarium-report",
+    "crates/vivarium-profile",
+    "crates/vivarium-web",
+    "crates/vivarium-agent",
+]
+exclude = ["crates/vivarium-ebpf"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "Apache-2.0"
+repository = "https://github.com/qays9/vivarium"
+
+[workspace.dependencies]
+vivarium-backends = { path = "crates/vivarium-backends" }
+vivarium-core = { path = "crates/vivarium-core" }
+vivarium-events = { path = "crates/vivarium-events" }
+vivarium-intel = { path = "crates/vivarium-intel" }
+vivarium-net = { path = "crates/vivarium-net" }
+vivarium-profile = { path = "crates/vivarium-profile" }
+vivarium-report = { path = "crates/vivarium-report" }
+vivarium-triage = { path = "crates/vivarium-triage" }
+vivarium-web = { path = "crates/vivarium-web" }
+
+anyhow = "1"
+thiserror = "2"
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+toml = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+axum = "0.7"
+tower-http = { version = "0.6", features = ["set-header"] }
+rust-embed = "8"
+is-terminal = "0.4"
+opener = "0.7"
+goblin = "0.8"
+sha2 = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
+hex = "0.4"
+rand = "0.8"
+time = { version = "0.3", features = ["formatting", "macros"] }
+uuid = { version = "1", features = ["v4"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+hickory-server = "0.24"
+hickory-proto = "0.24"
+hyper = "1"
+rustls = "0.23"
+rcgen = "0.13"
+pcap-file = "2"
+etherparse = "0.15"
+yara-x = "0.10"
+sysinfo = "0.32"
+zip = "2"
+insta = "1"
+proptest = "1"
+assert_cmd = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

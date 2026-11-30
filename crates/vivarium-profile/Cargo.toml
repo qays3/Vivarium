@@ -1,0 +1,11 @@
+[package]
+name = "vivarium-profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+thiserror = { workspace = true }
+vivarium-triage = { workspace = true }

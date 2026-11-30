@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Vivarium">
+  <defs>
+    <linearGradient id="k0" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#F2E7FF"/><stop offset="1" stop-color="#C48FFF"/></linearGradient><linearGradient id="k1" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#C48FFF"/><stop offset="1" stop-color="#8B4FD8"/></linearGradient><linearGradient id="k2" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#B06CFF"/><stop offset="1" stop-color="#6A1FD0"/></linearGradient><linearGradient id="k3" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#5A18B8"/><stop offset="1" stop-color="#2B0A5C"/></linearGradient><linearGradient id="k4" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#8B4FD8"/><stop offset="1" stop-color="#43118C"/></linearGradient><linearGradient id="k5" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#3B0F7A"/><stop offset="1" stop-color="#1A0540"/></linearGradient><linearGradient id="k6" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#C48FFF"/><stop offset="1" stop-color="#6A1FD0"/></linearGradient><linearGradient id="k7" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#4E14A0"/><stop offset="1" stop-color="#220750"/></linearGradient><linearGradient id="k8" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#6A1FD0"/><stop offset="1" stop-color="#2B0A5C"/></linearGradient><linearGradient id="k9" x1="0.1" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#2B0A5C"/><stop offset="1" stop-color="#120230"/></linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FAF7EC" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#C48FFF" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#B06CFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="outer" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#outer)"><polygon points="120,6 174,52 198,116 162,188 134,250 94,180 56,114 84,46" fill="#6A1FD0" fill-opacity="0.20"/></g>
+  <polygon points="120,6 84,46 130,92" fill="url(#k0)"/><polygon points="120,6 130,92 174,52" fill="url(#k1)"/><polygon points="84,46 56,114 130,92" fill="url(#k2)"/><polygon points="174,52 198,116 130,92" fill="url(#k3)"/><polygon points="56,114 123,162 130,92" fill="url(#k4)"/><polygon points="198,116 123,162 130,92" fill="url(#k5)"/><polygon points="56,114 94,180 123,162" fill="url(#k6)"/><polygon points="198,116 162,188 123,162" fill="url(#k7)"/><polygon points="94,180 134,250 123,162" fill="url(#k8)"/><polygon points="162,188 134,250 123,162" fill="url(#k9)"/>
+  <g fill="none" stroke="#E2CBFF" stroke-opacity="0.30" stroke-width="1.6" stroke-linejoin="miter"><path d="M120 6 L130 92"/><path d="M130 92 L123 162"/><path d="M123 162 L134 250"/><path d="M84 46 L130 92"/><path d="M174 52 L130 92"/><path d="M56 114 L130 92"/><path d="M198 116 L130 92"/><path d="M56 114 L123 162"/><path d="M198 116 L123 162"/><path d="M94 180 L123 162"/><path d="M162 188 L123 162"/></g>
+  <polygon points="126,62 143,126 127,192 110,127" fill="url(#halo)" filter="url(#soft)"/>
+  <polygon points="126,62 143,126 127,192 110,127" fill="#FAF7EC"/>
+</svg>

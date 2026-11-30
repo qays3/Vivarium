@@ -1,0 +1,220 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg0);
+  background-image: var(--veil);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-base);
+}
+
+.app-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: var(--header-h);
+  padding: 0 var(--sp-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg1);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+}
+
+.app-name {
+  font-family: var(--disp);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.18em;
+  color: var(--text-strong);
+}
+
+.ghost {
+  margin-left: auto;
+  background: transparent;
+  color: var(--mut);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--sp-1) var(--sp-3);
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.ghost:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pill {
+  font-family: var(--mono);
+  font-size: var(--fs-3xs);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  color: var(--mut);
+  min-width: 96px;
+  text-align: center;
+}
+
+.pill[data-state="pass"] {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.pill[data-state="fail"] {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-5) 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg1);
+}
+
+.tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--mut);
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+}
+
+.tab.is-active {
+  color: var(--text-strong);
+  border-color: var(--border);
+  background: var(--bg2);
+}
+
+main {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: var(--sp-6) var(--sp-5);
+}
+
+.view {
+  display: none;
+}
+
+.view.is-active {
+  display: block;
+}
+
+.panel {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-2);
+  min-height: 160px;
+}
+
+.field {
+  display: grid;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+
+.field > span {
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  color: var(--mut);
+  text-transform: lowercase;
+}
+
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+input,
+select {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--border-accent);
+  box-shadow: var(--glow);
+}
+
+.primary {
+  background: var(--amber);
+  color: var(--amber-contrast);
+  border: none;
+  border-radius: var(--r-2);
+  font-family: var(--disp);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em;
+  padding: var(--sp-3) var(--sp-5);
+  cursor: pointer;
+}
+
+.primary:hover {
+  background: var(--amber-hover);
+}
+
+.event-row {
+  display: grid;
+  grid-template-columns: 180px 110px 1fr;
+  gap: var(--sp-3);
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  padding: var(--sp-1) 0;
+  border-bottom: 1px solid var(--steel-softer);
+}
+
+.event-row .cat {
+  color: var(--amber);
+}
+
+.event-row .ts {
+  color: var(--mut-2);
+}
+
+[data-skeleton="true"] {
+  position: relative;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--steel-softer) 0%,
+    var(--steel-soft) 40%,
+    var(--steel-softer) 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s var(--ease) infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skeleton="true"] {
+    animation: none;
+  }
+}
