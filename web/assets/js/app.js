@@ -74,7 +74,56 @@ const App = (() => {
     }
   }
 
+  async function loadRules() {
+    const installed = document.getElementById("rules-installed");
+    const sources = document.getElementById("rules-sources");
+    try {
+      const packs = await Api.rules();
+      settle(
+        installed,
+        packs.length
+          ? packs
+              .map(
+                (p) =>
+                  `<div class="event-row"><span class="cat">${escape(p.id)}</span><span>${p.files} files</span><span><button class="ghost" data-remove="${escape(p.id)}" type="button">remove</button></span></div>`
+              )
+              .join("")
+          : "<p>no rule packs installed</p>"
+      );
+    } catch (err) {
+      settle(installed, `<p>${escape(err.message)}</p>`);
+    }
+    try {
+      const catalog = await Api.ruleSources();
+      settle(
+        sources,
+        catalog
+          .map(
+            (s) =>
+              `<div class="event-row"><span class="cat">${escape(s.id)}</span><span>${escape(s.title)}</span><span><button class="ghost" data-install="${escape(s.id)}" type="button">install</button></span></div>`
+          )
+          .join("")
+      );
+    } catch (err) {
+      settle(sources, `<p>${escape(err.message)}</p>`);
+    }
+  }
+
   function wire() {
+    document.getElementById("view-rules").addEventListener("click", async (event) => {
+      const install = event.target.dataset.install;
+      const remove = event.target.dataset.remove;
+      if (!install && !remove) return;
+      event.target.disabled = true;
+      try {
+        if (install) await Api.installRules(install);
+        if (remove) await Api.removeRules(remove);
+      } finally {
+        document.getElementById("rules-installed").dataset.skeleton = "true";
+        document.getElementById("rules-sources").dataset.skeleton = "true";
+        loadRules();
+      }
+    });
     tabs.forEach((tab) => tab.addEventListener("click", () => show(tab.dataset.view)));
     document.getElementById("theme").addEventListener("click", () => {
       const root = document.documentElement;
@@ -106,6 +155,7 @@ const App = (() => {
       loadProfiles();
       loadLabs();
       loadRuns();
+      loadRules();
     },
   };
 })();

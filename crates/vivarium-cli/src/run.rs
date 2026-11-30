@@ -78,8 +78,81 @@ pub fn cli(args: Args) -> Result<ExitCode> {
         return Ok(if report.ready() { exit::SUCCESS } else { exit::prerequisites() });
     }
 
+    if args.rules_sources {
+        for source in vivarium_rules::Catalog::all() {
+            println!(
+                "{:<18}{:<6}{}",
+                source.id,
+                format!("{:?}", source.kind).to_lowercase(),
+                source.title
+            );
+            println!("{:<24}{}", "", source.home);
+            println!("{:<24}{}", "", source.license_note);
+        }
+        return Ok(exit::SUCCESS);
+    }
+
+    if args.rules_list {
+        let store = vivarium_rules::RuleStore::new(paths.rules());
+        let packs = store.installed()?;
+        if packs.is_empty() {
+            println!("no rule packs installed, see --rules-sources");
+        }
+        for pack in packs {
+            println!(
+                "{:<18}{:<8}{:>7} files  {}",
+                pack.id,
+                format!("{:?}", pack.kind).to_lowercase(),
+                pack.files,
+                pack.installed_at
+            );
+        }
+        return Ok(exit::SUCCESS);
+    }
+
+    if let Some(id) = args.rules_install.as_deref() {
+        let store = vivarium_rules::RuleStore::new(paths.rules());
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+        let outcome = runtime.block_on(vivarium_rules::install(&store, id))?;
+        println!("installed {} with {} rule files", outcome.id, outcome.files);
+        return Ok(exit::SUCCESS);
+    }
+
+    if args.rules_update {
+        let store = vivarium_rules::RuleStore::new(paths.rules());
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+        let outcomes = runtime.block_on(vivarium_rules::update_all(&store))?;
+        if outcomes.is_empty() {
+            println!("nothing installed to update");
+        }
+        for outcome in outcomes {
+            println!("updated {} with {} rule files", outcome.id, outcome.files);
+        }
+        return Ok(exit::SUCCESS);
+    }
+
+    if let Some(id) = args.rules_remove.as_deref() {
+        let store = vivarium_rules::RuleStore::new(paths.rules());
+        store.forget(id)?;
+        println!("removed {id}");
+        return Ok(exit::SUCCESS);
+    }
+
+    if let Some(name) = args.new_profile.as_deref() {
+        let path = vivarium_profile::write_template(&profiles_dir, name)?;
+        println!("{}", path.display());
+        return Ok(exit::SUCCESS);
+    }
+
     if args.list_profiles {
-        for name in vivarium_core::list_profiles(&profiles_dir)? {
+        let installed = vivarium_core::list_profiles(&profiles_dir).unwrap_or_default();
+        if installed.is_empty() {
+            println!("no profiles yet, create one from a template with --new-profile=<name>");
+            for template in vivarium_profile::templates() {
+                println!("{:<16}{}", template.name, template.summary);
+            }
+        }
+        for name in installed {
             println!("{name}");
         }
         return Ok(exit::SUCCESS);

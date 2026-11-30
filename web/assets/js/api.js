@@ -22,6 +22,10 @@ const Api = (() => {
     startRun: (body) => request("/api/runs", { method: "POST", body: JSON.stringify(body) }),
     stopRun: (id) => request(`/api/runs/${encodeURIComponent(id)}/stop`, { method: "POST" }),
     labs: () => request("/api/labs"),
+    rules: () => request("/api/rules"),
+    ruleSources: () => request("/api/rules/sources"),
+    installRules: (id) => request(`/api/rules/${encodeURIComponent(id)}/install`, { method: "POST" }),
+    removeRules: (id) => request(`/api/rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
     destroyLab: (id) => request(`/api/labs/${encodeURIComponent(id)}`, { method: "DELETE" }),
     events: (id, onEvent) => {
       const stream = new EventSource(`/api/runs/${encodeURIComponent(id)}/events`);

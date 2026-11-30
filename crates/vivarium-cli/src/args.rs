@@ -32,7 +32,8 @@ pub enum Shell {
             "sample", "web", "doctor", "up", "down", "list_labs", "snapshot", "revert",
             "build_image", "install_tools", "list_profiles", "show_profile", "new_profile",
             "pcap", "iocs", "timeline", "lookup", "intel_sync", "man", "examples", "explain",
-            "completions", "help_all",
+            "completions", "help_all", "rules_install", "rules_update", "rules_list",
+            "rules_remove", "rules_sources",
         ])
 ))]
 pub struct Args {
@@ -162,6 +163,21 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     pub new_profile: Option<String>,
 
+    #[arg(long, value_name = "SOURCE")]
+    pub rules_install: Option<String>,
+
+    #[arg(long)]
+    pub rules_update: bool,
+
+    #[arg(long)]
+    pub rules_list: bool,
+
+    #[arg(long, value_name = "SOURCE")]
+    pub rules_remove: Option<String>,
+
+    #[arg(long)]
+    pub rules_sources: bool,
+
     #[arg(long)]
     pub web: bool,
 
@@ -223,6 +239,11 @@ impl Args {
             || self.list_profiles
             || self.show_profile.is_some()
             || self.new_profile.is_some()
+            || self.rules_install.is_some()
+            || self.rules_update
+            || self.rules_list
+            || self.rules_remove.is_some()
+            || self.rules_sources
             || self.pcap.is_some()
             || self.iocs.is_some()
             || self.timeline

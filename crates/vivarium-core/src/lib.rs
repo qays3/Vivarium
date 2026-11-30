@@ -15,3 +15,7 @@ pub fn list_profiles(
 ) -> Result<Vec<String>, vivarium_profile::ProfileError> {
     vivarium_profile::Profile::list(dir)
 }
+
+pub fn rule_store(paths: &Paths) -> vivarium_rules::RuleStore {
+    vivarium_rules::RuleStore::new(paths.rules())
+}

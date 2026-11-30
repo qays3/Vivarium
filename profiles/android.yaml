@@ -1,9 +1,0 @@
-name: android
-description: Android emulator lab for APK samples
-os: android
-backend: kvm
-resources: { cpus: 4, memory_mb: 4096, disk_gb: 16 }
-network: { mode: isolated, services: [dns, http, https, catchall], tls_intercept: true }
-monitors: { network: true, process: true, file: true }
-tools: [jadx, apktool, frida-tools, adb]
-timeouts: { run_s: 300, boot_s: 180 }

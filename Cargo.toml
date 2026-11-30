@@ -9,6 +9,7 @@ members = [
     "crates/vivarium-events",
     "crates/vivarium-intel",
     "crates/vivarium-report",
+    "crates/vivarium-rules",
     "crates/vivarium-profile",
     "crates/vivarium-web",
     "crates/vivarium-agent",
@@ -30,6 +31,7 @@ vivarium-intel = { path = "crates/vivarium-intel" }
 vivarium-net = { path = "crates/vivarium-net" }
 vivarium-profile = { path = "crates/vivarium-profile" }
 vivarium-report = { path = "crates/vivarium-report" }
+vivarium-rules = { path = "crates/vivarium-rules" }
 vivarium-triage = { path = "crates/vivarium-triage" }
 vivarium-web = { path = "crates/vivarium-web" }
 
@@ -65,7 +67,8 @@ rustls = "0.23"
 rcgen = "0.13"
 pcap-file = "2"
 etherparse = "0.15"
-yara-x = "0.10"
+yara-x = "1"
+sigma-rust = "0.7"
 sysinfo = "0.32"
 zip = "2"
 insta = "1"

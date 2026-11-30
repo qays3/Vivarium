@@ -1,0 +1,17 @@
+[package]
+name = "vivarium-rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sigma-rust = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+yara-x = { workspace = true }
+zip = { workspace = true }

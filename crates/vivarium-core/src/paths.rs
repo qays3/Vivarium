@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -70,14 +70,15 @@ impl Paths {
         self.workdir.join("profiles")
     }
 
+    pub fn rules(&self) -> PathBuf {
+        self.workdir.join("rules")
+    }
+
     pub fn ensure(&self) -> std::io::Result<()> {
-        for dir in [self.workdir.clone(), self.jobs(), self.blobs(), self.profiles()] {
+        for dir in [self.workdir.clone(), self.jobs(), self.blobs(), self.profiles(), self.rules()]
+        {
             std::fs::create_dir_all(dir)?;
         }
         Ok(())
-    }
-
-    pub fn repo_profiles(root: &Path) -> PathBuf {
-        root.join("profiles")
     }
 }

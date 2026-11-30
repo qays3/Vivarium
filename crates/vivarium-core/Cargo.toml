@@ -20,4 +20,5 @@ vivarium-intel = { workspace = true }
 vivarium-net = { workspace = true }
 vivarium-profile = { workspace = true }
 vivarium-report = { workspace = true }
+vivarium-rules = { workspace = true }
 vivarium-triage = { workspace = true }

@@ -298,7 +298,7 @@ stateDiagram-v2
 - **ELF:** segments, symbols, dynamic libs, stripped/packed hints.
 - **APK:** manifest, permissions, components (Phase 4).
 - **Scripts and Office:** detect PowerShell, VBS, JS, batch, shell, OLE/OOXML macros.
-- **YARA-X rules** from a local rules directory.
+- **YARA rules** from the packs the operator installed, matched with `yara-x`. Vivarium ships no rules of its own.
 - **Strings** extraction (ASCII and UTF-16), with FLOSS-style decoding as a later enhancement.
 
 
@@ -754,7 +754,31 @@ On Windows the check is whether the process owns its console, which a double cli
 | `--lookup` | | indicator | One off query for a hash, domain, address or URL |
 | `--intel-sync` | | | Refresh the local mirrors of the free feeds |
 
+### Detection rules
+
+Vivarium ships no detection rules. Rule packs are fetched from their upstream projects when the operator asks for them, and they live in the work directory, never in this repository.
+
+| Flag | Value | Meaning |
+|---|---|---|
+| `--rules-sources` | | The catalogue: every pack that can be installed, with its home and licence note |
+| `--rules-install` | source | Download and install a pack, for example `sigmahq` or `yarahub` |
+| `--rules-update` | | Re-download every installed pack |
+| `--rules-list` | | Installed packs, their file counts and install dates |
+| `--rules-remove` | source | Delete an installed pack |
+
+| Pack | Kind | Upstream |
+|---|---|---|
+| `sigmahq` | Sigma | The SigmaHQ core rule set |
+| `sigmahq-emerging` | Sigma | The SigmaHQ emerging threats tree |
+| `yarahub` | YARA | YARAhub public TLP:WHITE rules from abuse.ch |
+
+Matching uses the official Rust engines: `yara-x` from VirusTotal for YARA, and `sigma-rust` for parsing and evaluating Sigma rules against the normalized event stream. Nothing is reimplemented, and no rule text is vendored, so a pack update is a download rather than a release.
+
+Licences stay with the rule authors. `--rules-sources` prints the licence note for each pack before anything is downloaded, and abuse.ch asks that the YARAhub archive is not fetched more than once every five minutes.
+
 ### Labs, images and profiles
+
+Profiles are not shipped either. `--new-profile=<name>` writes a starter profile from a built-in template into the work directory, which the operator then edits.
 
 | Flag | Value | Meaning |
 |---|---|---|
@@ -767,7 +791,7 @@ On Windows the check is whether the process owns its console, which a double cli
 | `--install-tools` | | Install the profile's tools into `--lab` |
 | `--list-profiles` | | Available profiles |
 | `--show-profile` | name | Print one profile as it is parsed |
-| `--new-profile` | name | Write a starter profile to the profiles directory |
+| `--new-profile` | name | Write a starter profile from a template: `win10-re`, `win10-office`, `linux-elf`, `linux-script`, `android` |
 
 ### Web interface
 
@@ -811,7 +835,8 @@ On Windows the check is whether the process owns its console, which a double cli
 |---|---|
 | `quickstart` | First run, from `--doctor` to a finished report |
 | `samples` | File types that are detected, and how `--triage` differs from a full run |
-| `profiles` | Profile fields, auto-selection rules, writing your own |
+| `profiles` | Profile fields, templates, auto-selection rules, writing your own |
+| `rules` | Installing rule packs from SigmaHQ and YARAhub, where they are stored, how matching works |
 | `images` | Building a base image, snapshots, aging an image so it looks used |
 | `backends` | gVisor, Kata, Firecracker, KVM, Hyper-V, and when each is picked |
 | `network` | The three modes, the fake services, allow lists, packet capture |
@@ -837,10 +862,19 @@ Same run with the knobs set explicitly:
 vivarium --sample=./invoice.exe --profile=win10-re --timeout=300 --report=md,json --out=./cases/0142
 ```
 
-Static only, with an extra rule directory:
+Install rule packs once, then use them on every run:
 
 ```bash
-vivarium --sample=./suspicious.elf --triage --yara=./rules/
+vivarium --rules-sources
+vivarium --rules-install=sigmahq
+vivarium --rules-install=yarahub
+vivarium --rules-list
+```
+
+Static only, with a rule directory of your own on top of the installed packs:
+
+```bash
+vivarium --sample=./suspicious.elf --triage --yara=~/my-rules/
 ```
 
 Run a library by export, and look around inside while it runs:
@@ -875,7 +909,9 @@ One time setup:
 
 ```bash
 vivarium --doctor
+vivarium --new-profile=win10-re
 vivarium --build-image=win10-re
+vivarium --rules-install=sigmahq
 ```
 
 Reading the manual:
@@ -937,7 +973,8 @@ flowchart TB
 | Labs | Running labs, their state, snapshot, revert, destroy | `--list-labs`, `--snapshot`, `--revert`, `--down` |
 | Runs | Past runs, their verdicts, filtering by tag, family or technique | `--report`, `--timeline` |
 | Report | The rendered report, indicator list, ATT&CK technique map, downloads for PCAPNG, artifacts and exports | `--report`, `--iocs`, `--pcap` |
-| Profiles | Browse, show and create profiles, build a base image, watch build progress | `--list-profiles`, `--show-profile`, `--new-profile`, `--build-image` |
+| Profiles | Browse, show and create profiles from templates, build a base image, watch build progress | `--list-profiles`, `--show-profile`, `--new-profile`, `--build-image` |
+| Rules | Installed rule packs with their file counts, the catalogue with an install button per pack, remove and update | `--rules-list`, `--rules-sources`, `--rules-install`, `--rules-remove` |
 | Settings | Intel keys, default network mode, run limits, safety switches | the configuration file |
 | Health | What `--doctor` checks, continuously, with a red banner when isolation cannot be guaranteed | `--doctor` |
 
@@ -956,6 +993,8 @@ flowchart TB
 | `POST /api/labs/{id}/shell` | Open the guest shell stream for the terminal screen |
 | `GET /api/profiles`, `POST /api/profiles` | Read and write profiles |
 | `POST /api/images/{profile}/build` | Build a base image, progress over an event stream |
+| `GET /api/rules`, `GET /api/rules/sources` | Installed packs and the catalogue |
+| `POST /api/rules/{id}/install`, `DELETE /api/rules/{id}` | Install or remove a rule pack |
 | `GET /api/health` | The `--doctor` result as JSON, polled by the health banner |
 
 **Rules the web interface follows**
@@ -977,7 +1016,7 @@ flowchart TB
 
 Profiles are YAML files that describe a lab: base image, resources, network mode, tools, monitors, and the simulator.
 
-`profiles/win10-re.yaml`, a Windows lab with reverse-engineering tooling installed:
+The `win10-re` template, a Windows lab with reverse-engineering tooling installed. Write it with `--new-profile=win10-re`, then edit it:
 
 ```yaml
 name: win10-re
@@ -1014,7 +1053,7 @@ timeouts:
 snapshot: clean-baseline
 ```
 
-`profiles/linux-elf.yaml`, a short Linux profile that leans on defaults:
+The `linux-elf` template, a short Linux profile that leans on defaults:
 
 ```yaml
 name: linux-elf
@@ -1274,26 +1313,23 @@ flowchart LR
     ROOT["vivarium/"] --> META["Cargo.toml workspace<br/>rust-toolchain.toml, rustfmt.toml, deny.toml<br/>README.md, .gitignore"]
     ROOT --> CRATES["crates/"]
     ROOT --> WEBA["web/<br/>index.html, assets/css, assets/js, assets/img"]
-    ROOT --> DATA["profiles/, rules/, images/"]
+    ROOT --> DATA["images/<br/>base image build scripts"]
     ROOT --> BRAND["assets/<br/>img, gif, svg"]
     ROOT --> TESTS["tests/fixtures/<br/>benign test samples only"]
 
     CRATES --> C1["vivarium-cli<br/>binary: vivarium, vivarium.exe<br/>args, launch mode, manual, exit codes"]
     CRATES --> C2["vivarium-core<br/>orchestrator, job state machine, config, paths, doctor"]
-    CRATES --> C3["vivarium-triage<br/>file typing, hashes, entropy, YARA-X"]
+    CRATES --> C3["vivarium-triage<br/>file typing, hashes, entropy"]
     CRATES --> C4["vivarium-backends<br/>driver trait plus gvisor, kata, firecracker, kvm, hyperv"]
     CRATES --> C5["vivarium-net<br/>gateway, services, rules, capture"]
     CRATES --> C6["vivarium-events<br/>schema types, validation, NDJSON store"]
     CRATES --> C7["vivarium-intel<br/>indicators, sources, cache"]
     CRATES --> C8["vivarium-report<br/>model plus md, json, STIX renderers"]
-    CRATES --> C9["vivarium-profile<br/>YAML model and auto-selection"]
+    CRATES --> C9["vivarium-profile<br/>YAML model, templates, auto-selection"]
     CRATES --> C10["vivarium-web<br/>axum server, JSON API, token auth, embedded assets"]
     CRATES --> C11["vivarium-agent<br/>binary: guest agent<br/>channel, monitor, persistence, sim"]
-    CRATES --> C12["vivarium-ebpf<br/>eBPF programs, aya, no_std, built separately"]
-
-    DATA --> P1["profiles/<br/>win10-re, win10-office, linux-elf, linux-script, android"]
-    DATA --> P2["rules/<br/>shipped YARA rules"]
-    DATA --> P3["images/<br/>build scripts, no binaries committed"]
+    CRATES --> C12["vivarium-rules<br/>rule pack catalog, install, store<br/>yara-x and Sigma engines"]
+    CRATES --> C13["vivarium-ebpf<br/>eBPF programs, aya, no_std, built separately"]
 ```
 
 The workspace builds two binaries: `vivarium`, the host tool with the web interface embedded, and `vivarium-agent`, the guest side. `vivarium-ebpf` is excluded from the workspace because it targets the BPF virtual machine and is built with `bpf-linker`.
@@ -1313,7 +1349,9 @@ Pick these first; swap if a better option appears.
 | Errors | `thiserror`, `anyhow` |
 | Local DB | `rusqlite` |
 | PE / ELF / Mach-O parsing | `goblin`, `object`, `pelite` |
-| YARA | `yara-x` |
+| YARA engine | `yara-x`, the official Rust engine from VirusTotal |
+| Sigma engine | `sigma-rust` for parsing and matching, `rsigma-eval` if correlation rules are needed later |
+| Rule pack download | `reqwest`, `zip` |
 | Hashing | `sha2`, `sha1`, `md-5` |
 | DNS server | `hickory-server`, `hickory-proto` |
 | HTTP server (gateway) | `hyper`, `hyper-util` |
