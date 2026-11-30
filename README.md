@@ -1277,7 +1277,6 @@ flowchart LR
     ROOT --> DATA["profiles/, rules/, images/"]
     ROOT --> BRAND["assets/<br/>img, gif, svg"]
     ROOT --> TESTS["tests/fixtures/<br/>benign test samples only"]
-    ROOT --> CI[".github/workflows/<br/>ci.yml, release.yml"]
 
     CRATES --> C1["vivarium-cli<br/>binary: vivarium, vivarium.exe<br/>args, launch mode, manual, exit codes"]
     CRATES --> C2["vivarium-core<br/>orchestrator, job state machine, config, paths, doctor"]
