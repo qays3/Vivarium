@@ -1906,7 +1906,7 @@ The mark is one crystal, drawn as facets of a single shape. Do not recolour it o
 
 ### License
 
-Recommended: **Apache-2.0** (patent grant, permissive) or **MIT**. Choose before the first public commit and add a `LICENSE` file. Rules and third-party tool installers keep their own licenses; document them in `THIRD_PARTY.md`.
+MIT
 
 ### Disclaimer
 
